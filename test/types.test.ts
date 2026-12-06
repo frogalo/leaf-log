@@ -1,18 +1,26 @@
 import LeafLogger, {
+  BADGE_COLORS,
   createConsoleTransport,
   createLogger,
+  ICON_PRESETS,
   logger,
+  type IconStyle,
   type LogEntry,
   type Logger,
   type LoggerConfig,
   type Transport,
 } from '../src/index.js';
 
+const style: IconStyle = 'minimal';
+void ICON_PRESETS[style];
+void BADGE_COLORS.info;
+
 const config: LoggerConfig = {
   level: 'debug',
   timestamp: 'iso',
   colors: 'auto',
   icons: true,
+  iconStyle: style,
   debug: true,
   format: 'pretty',
   prefix: 'App',

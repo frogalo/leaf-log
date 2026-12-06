@@ -1,10 +1,13 @@
 import {
+  BADGE_COLORS,
   DEFAULT_COLORS,
   DEFAULT_ICONS,
   formatDuration,
   formatJsonEntry,
   formatMessage,
   formatTimestamp,
+  ICON_PRESETS,
+  normalizeIconStyle,
   shouldUseColors,
 } from './formatter.js';
 import {
@@ -40,6 +43,7 @@ const DEFAULT_CONFIG: ResolvedLoggerConfig = {
   timestamp: true,
   colors: 'auto',
   icons: true,
+  iconStyle: 'emoji',
   debug: undefined,
   format: 'pretty',
   prefix: undefined,
@@ -60,6 +64,10 @@ function validateAndSanitizeConfig(
 
   if (sanitized.level !== undefined) {
     sanitized.level = normalizeConfigLevel(sanitized.level);
+  }
+
+  if (sanitized.iconStyle !== undefined) {
+    sanitized.iconStyle = normalizeIconStyle(sanitized.iconStyle);
   }
 
   if (
@@ -170,6 +178,7 @@ function createLoggerInternal(
         : base.timestamp,
       colors: hasOwn('colors') ? (ownConfig.colors ?? 'auto') : base.colors,
       icons: hasOwn('icons') ? (ownConfig.icons ?? true) : base.icons,
+      iconStyle: ownConfig.iconStyle ?? base.iconStyle,
       debug: hasOwn('debug') ? ownConfig.debug : base.debug,
       format: ownConfig.format ?? base.format,
       prefix: combinedPrefix,
@@ -454,6 +463,7 @@ export const logger: Logger = LeafLogger();
 export default LeafLogger;
 
 export {
+  BADGE_COLORS,
   createConsoleTransport,
   DEFAULT_COLORS,
   DEFAULT_ICONS,
@@ -462,6 +472,7 @@ export {
   formatMessage,
   formatTimestamp,
   hasPromises,
+  ICON_PRESETS,
   isRedactedKey,
   isThenable,
   LOG_LEVELS,
@@ -477,6 +488,7 @@ export type {
   ColorMode,
   ColorPalette,
   ConfigLogLevel,
+  IconStyle,
   LogEntry,
   Logger,
   LoggerConfig,

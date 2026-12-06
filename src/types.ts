@@ -23,6 +23,16 @@ export type ColorMode = boolean | 'auto';
 export type OutputFormat = 'pretty' | 'json';
 
 /**
+ * Built-in icon & visual layout presets for pretty terminal output.
+ * - `'emoji'`: Signature botanical leaf emojis (default, v2.0 compatible)
+ * - `'minimal'`: Crisp 1-cell monochrome Unicode symbols that inherit level RGB colors
+ * - `'badge'`: Fixed-width aligned level pills with soft RGB styling
+ * - `'ascii'`: Pure 7-bit ASCII symbols for legacy terminals and CI logs
+ * - `'nerd'`: Opt-in Nerd Font vector glyphs (requires a Nerd Font in your terminal)
+ */
+export type IconStyle = 'emoji' | 'minimal' | 'badge' | 'ascii' | 'nerd';
+
+/**
  * Timestamp formatting strategy.
  */
 export type TimestampFormat =
@@ -82,8 +92,10 @@ export interface LoggerConfig {
   timestamp?: TimestampFormat;
   /** Enable/disable ANSI colors, or `'auto'` for NO_COLOR/FORCE_COLOR/TTY detection (default: `'auto'`) */
   colors?: ColorMode;
-  /** Show/hide leaf icons (default: `true`) */
+  /** Show/hide level icons/badges (default: `true`) */
   icons?: boolean;
+  /** Built-in icon preset: `'emoji'` | `'minimal'` | `'badge'` | `'ascii'` | `'nerd'` (default: `'emoji'`) */
+  iconStyle?: IconStyle;
   /**
    * Independent override for debug messages:
    * - `true`: Always show debug logs (unless `level` is `'silent'`)
@@ -103,7 +115,7 @@ export interface LoggerConfig {
   redactReplacement?: string;
   /** Maximum object nesting depth during serialization (default: `10`) */
   maxDepth?: number;
-  /** Partial icon overrides merged with the default leaf icons */
+  /** Partial icon overrides merged with the active icon preset */
   customIcons?: Partial<Record<LogLevel, string>>;
   /** Partial ANSI color overrides merged with the default palette */
   customColors?: Partial<ColorPalette>;
@@ -124,6 +136,7 @@ export interface ResolvedLoggerConfig {
   timestamp: TimestampFormat;
   colors: ColorMode;
   icons: boolean;
+  iconStyle: IconStyle;
   debug: boolean | undefined;
   format: OutputFormat;
   prefix: string | undefined;

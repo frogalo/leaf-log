@@ -226,14 +226,25 @@ await logger.info('API response received', {
 
 ### Customizing Icons, Colors & Timestamps
 
+LeafLogger defaults to its signature botanical `'emoji'` preset and also includes lightweight built-in `iconStyle` presets (`'emoji'`, `'minimal'`, `'badge'`, `'ascii'`, `'nerd'`) with dimmed secondary chrome for a clean, modern terminal aesthetic:
+
 ```javascript
 const logger = LeafLogger({
+  iconStyle: 'minimal', // 'emoji' (default) | 'minimal' | 'badge' | 'ascii' | 'nerd'
   timestamp: 'time', // true | false | 'locale' | 'iso' | 'time' | (date) => string
   colors: 'auto', // 'auto' respects FORCE_COLOR, NO_COLOR, and stdout.isTTY
-  customIcons: { info: '🚀', success: '✅' },
+  customIcons: { info: '🚀', success: '✅' }, // Optional per-level overrides
   customColors: { info: '\x1b[36m' },
 });
 ```
+
+| `iconStyle` | Icons (`fatal` / `error` / `warn` / `info` / `success` / `debug` / `trace`) | Notes                                                                          |
+| ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `'emoji'`   | `🥀` `🍁` `🍂` `🍃` `🌿` `🌱` `🌾`                                          | Default signature botanical theme (v2.0 compatible)                            |
+| `'minimal'` | `◉` `✖` `▲` `◆` `✔` `◇` `·`                                                 | Monochrome 1-cell Unicode symbols inheriting your RGB palette + dimmed borders |
+| `'badge'`   | `FATAL` `ERROR` `WARN ` `INFO ` `DONE ` `DEBUG` `TRACE`                     | Fixed-width aligned soft RGB pills (falls back to `[INFO ]` without color)     |
+| `'ascii'`   | `[X]` `[!]` `[W]` `[i]` `[+]` `[*]` `[.]`                                   | Pure 7-bit ASCII for legacy terminals & CI logs                                |
+| `'nerd'`    | Nerd Font FontAwesome glyphs (leaf `\uf06c`, check, flame, bug, etc.)       | Opt-in for terminals with a Nerd Font installed                                |
 
 ### Runtime Configuration Updates
 
@@ -253,7 +264,8 @@ console.log(logger.getConfig().level); // 'debug'
 | `level`             | `'silent' \| 'fatal' \| 'error' \| 'warn' \| 'info' \| 'success' \| 'debug' \| 'trace'` | `'info'`       | Minimum log level to display (`'silent'` disables all output)                                                  |
 | `timestamp`         | `boolean \| 'locale' \| 'iso' \| 'time' \| ((date: Date) => string)`                    | `true`         | Timestamp display or custom formatter                                                                          |
 | `colors`            | `boolean \| 'auto'`                                                                     | `'auto'`       | Enable/disable ANSI colors, or `'auto'` for `FORCE_COLOR` / `NO_COLOR` / TTY detection                         |
-| `icons`             | `boolean`                                                                               | `true`         | Show/hide emoji icons                                                                                          |
+| `icons`             | `boolean`                                                                               | `true`         | Show/hide level icons/badges                                                                                   |
+| `iconStyle`         | `'emoji' \| 'minimal' \| 'badge' \| 'ascii' \| 'nerd'`                                  | `'emoji'`      | Built-in icon & visual layout preset                                                                           |
 | `debug`             | `boolean \| undefined`                                                                  | `undefined`    | Optional explicit override for `debug` logs (`true` always shows, `false` always hides, unset follows `level`) |
 | `format`            | `'pretty' \| 'json'`                                                                    | `'pretty'`     | Human-readable colored terminal logs or single-line NDJSON                                                     |
 | `prefix`            | `string`                                                                                | `undefined`    | Scope/namespace prefix shown in brackets (`[Prefix]`)                                                          |

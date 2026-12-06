@@ -83,6 +83,96 @@ describe('Formatter', () => {
       assert.match(output, /\[HTTP\]/);
       assert.ok(output.includes('\x1b[32m🚀 Server started\x1b[0m'));
     });
+
+    it('renders minimal, badge, ascii, and nerd iconStyle presets cleanly', () => {
+      const minimal = formatMessage(
+        'success',
+        'Connected\n│ { "ok": true }',
+        {
+          timestamp: false,
+          colors: true,
+          icons: true,
+          iconStyle: 'minimal',
+          customIcons: {},
+          customColors: {},
+        },
+        fixedDate
+      );
+      assert.ok(minimal.includes('✔'));
+      assert.ok(minimal.includes('\x1b[2m│\x1b[0m { "ok": true }'));
+
+      const badgeColored = formatMessage(
+        'info',
+        'Listening',
+        {
+          timestamp: false,
+          colors: true,
+          icons: true,
+          iconStyle: 'badge',
+          customIcons: {},
+          customColors: {},
+        },
+        fixedDate
+      );
+      assert.ok(badgeColored.includes(' INFO  '));
+      assert.ok(badgeColored.includes('Listening'));
+
+      const badgePlain = formatMessage(
+        'success',
+        'Deployed',
+        {
+          timestamp: false,
+          colors: false,
+          icons: true,
+          iconStyle: 'badge',
+          customIcons: {},
+          customColors: {},
+        },
+        fixedDate
+      );
+      assert.equal(badgePlain, '[DONE ] Deployed');
+
+      const ascii = formatMessage(
+        'warn',
+        'Slow query',
+        {
+          timestamp: false,
+          colors: false,
+          icons: true,
+          iconStyle: 'ascii',
+          customIcons: {},
+          customColors: {},
+        },
+        fixedDate
+      );
+      assert.equal(ascii, '[W] Slow query');
+
+      const nerd = formatMessage(
+        'info',
+        'Leaf glyph',
+        {
+          timestamp: false,
+          colors: false,
+          icons: true,
+          iconStyle: 'nerd',
+          customIcons: {},
+          customColors: {},
+        },
+        fixedDate
+      );
+      assert.equal(nerd, '\uf06c Leaf glyph');
+    });
+
+    it('validates iconStyle and inherits it in child loggers', () => {
+      assert.throws(() => LeafLogger({ iconStyle: 'unknown' }), RangeError);
+
+      const parent = LeafLogger({ iconStyle: 'minimal' });
+      const child = parent.child('Auth');
+      assert.equal(child.getConfig().iconStyle, 'minimal');
+
+      parent.updateConfig({ iconStyle: 'badge' });
+      assert.equal(child.getConfig().iconStyle, 'badge');
+    });
   });
 
   describe('JSON output mode', () => {

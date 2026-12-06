@@ -1,6 +1,7 @@
 import type {
   ColorMode,
   ColorPalette,
+  IconStyle,
   LogLevel,
   ResolvedLoggerConfig,
   TimestampFormat,
@@ -24,6 +25,19 @@ export const DEFAULT_COLORS: Readonly<ColorPalette> = Object.freeze({
 });
 
 /**
+ * Soft RGB pill colors used by the `'badge'` icon preset.
+ */
+export const BADGE_COLORS: Readonly<Record<LogLevel, string>> = Object.freeze({
+  fatal: '\x1b[1;38;2;255;255;255;48;2;220;45;75m',
+  error: '\x1b[1;38;2;24;16;18;48;2;255;95;95m',
+  warn: '\x1b[1;38;2;28;22;12;48;2;255;204;102m',
+  info: '\x1b[1;38;2;14;24;32;48;2;102;204;255m',
+  success: '\x1b[1;38;2;12;28;18;48;2;102;255;153m',
+  debug: '\x1b[1;38;2;24;16;32;48;2;204;153;255m',
+  trace: '\x1b[1;38;2;20;22;26;48;2;160;170;185m',
+});
+
+/**
  * Default botanical emoji icons per log level.
  */
 export const DEFAULT_ICONS: Readonly<Record<LogLevel, string>> = Object.freeze({
@@ -35,6 +49,77 @@ export const DEFAULT_ICONS: Readonly<Record<LogLevel, string>> = Object.freeze({
   debug: '🌱',
   trace: '🌾',
 });
+
+/**
+ * Built-in icon presets for pretty terminal output.
+ */
+export const ICON_PRESETS: Readonly<
+  Record<IconStyle, Readonly<Record<LogLevel, string>>>
+> = Object.freeze({
+  emoji: DEFAULT_ICONS,
+  minimal: Object.freeze({
+    fatal: '◉',
+    error: '✖',
+    warn: '▲',
+    info: '◆',
+    success: '✔',
+    debug: '◇',
+    trace: '·',
+  }),
+  badge: Object.freeze({
+    fatal: ' FATAL ',
+    error: ' ERROR ',
+    warn: ' WARN  ',
+    info: ' INFO  ',
+    success: ' DONE  ',
+    debug: ' DEBUG ',
+    trace: ' TRACE ',
+  }),
+  ascii: Object.freeze({
+    fatal: '[X]',
+    error: '[!]',
+    warn: '[W]',
+    info: '[i]',
+    success: '[+]',
+    debug: '[*]',
+    trace: '[.]',
+  }),
+  nerd: Object.freeze({
+    fatal: '\uf06d',
+    error: '\uf057',
+    warn: '\uf071',
+    info: '\uf06c',
+    success: '\uf058',
+    debug: '\uf188',
+    trace: '\uf002',
+  }),
+});
+
+const PLAIN_BADGE_LABELS: Readonly<Record<LogLevel, string>> = Object.freeze({
+  fatal: '[FATAL]',
+  error: '[ERROR]',
+  warn: '[WARN ]',
+  info: '[INFO ]',
+  success: '[DONE ]',
+  debug: '[DEBUG]',
+  trace: '[TRACE]',
+});
+
+const VALID_ICON_STYLES = new Set<string>(Object.keys(ICON_PRESETS));
+
+/**
+ * Validates and normalizes an icon style preset name.
+ * @throws {RangeError} When the style is not a recognized preset.
+ */
+export function normalizeIconStyle(style: string): IconStyle {
+  const normalized = style.toLowerCase();
+  if (!VALID_ICON_STYLES.has(normalized)) {
+    throw new RangeError(
+      `Invalid iconStyle "${style}". Expected one of: ${Array.from(VALID_ICON_STYLES).join(', ')}`
+    );
+  }
+  return normalized as IconStyle;
+}
 
 /**
  * Resolves whether ANSI colors should be emitted based on config,
@@ -113,10 +198,40 @@ export function formatDuration(ms: number): string {
   return `${minutes}m ${seconds}s`;
 }
 
+/**
+ * Applies subtle editorial color styling to message + bordered data lines
+ * used by `'minimal'`, `'badge'`, `'ascii'`, and `'nerd'` presets.
+ */
+function styleEditorialBody(
+  level: LogLevel,
+  message: string,
+  palette: ColorPalette
+): string {
+  const lines = message.split('\n');
+  const styledLines = lines.map((line, index) => {
+    if (line.startsWith('│ ')) {
+      const content = line.slice(2);
+      return `${palette.dim}│${palette.reset} ${content}`;
+    }
+    if (index === 0) {
+      if (level === 'fatal' || level === 'error') {
+        return `${palette[level]}${line}${palette.reset}`;
+      }
+      if (level === 'trace') {
+        return `${palette.dim}${line}${palette.reset}`;
+      }
+    }
+    return line;
+  });
+
+  return styledLines.join('\n');
+}
+
 export interface FormatMessageOptions {
   timestamp?: TimestampFormat;
   colors?: ColorMode;
   icons?: boolean;
+  iconStyle?: IconStyle;
   prefix?: string;
   customIcons?: Partial<Record<LogLevel, string>>;
   customColors?: Partial<ColorPalette>;
@@ -125,7 +240,7 @@ export interface FormatMessageOptions {
 
 /**
  * Formats a log message in pretty terminal style with optional timestamp,
- * scope prefix, leaf icon, and ANSI colors.
+ * scope prefix, icon/badge preset, and ANSI colors.
  */
 export function formatMessage(
   level: LogLevel,
@@ -133,36 +248,80 @@ export function formatMessage(
   config: Pick<
     ResolvedLoggerConfig,
     'timestamp' | 'colors' | 'icons' | 'prefix' | 'customIcons' | 'customColors'
-  >,
+  > & { iconStyle?: IconStyle },
   date: Date = new Date()
 ): string {
+  const style: IconStyle = config.iconStyle ?? 'emoji';
   const useColors = shouldUseColors(config.colors);
   const palette: ColorPalette = { ...DEFAULT_COLORS, ...config.customColors };
-  const iconMap: Record<LogLevel, string> = {
-    ...DEFAULT_ICONS,
-    ...config.customIcons,
-  };
+  const hasCustomIcon =
+    config.customIcons !== undefined && config.customIcons[level] !== undefined;
+
+  const basePreset = ICON_PRESETS[style];
+  const rawIcon = hasCustomIcon
+    ? (config.customIcons![level] as string)
+    : style === 'badge' && !useColors
+      ? PLAIN_BADGE_LABELS[level]
+      : basePreset[level];
 
   const time = formatTimestamp(config.timestamp, date);
-  const icon = config.icons ? `${iconMap[level]} ` : '';
-  const colorStart = useColors ? palette[level] : '';
-  const colorEnd = useColors ? palette.reset : '';
-
   const parts: string[] = [];
 
+  if (style === 'emoji') {
+    if (time) {
+      const tsStart = useColors ? palette.timestamp : '';
+      const tsEnd = useColors ? palette.reset : '';
+      parts.push(`${tsStart}[${time}]${tsEnd}`);
+    }
+
+    if (config.prefix) {
+      const prefixStart = useColors ? palette.prefix : '';
+      const prefixEnd = useColors ? palette.reset : '';
+      parts.push(`${prefixStart}[${config.prefix}]${prefixEnd}`);
+    }
+
+    const icon = config.icons ? `${rawIcon} ` : '';
+    const colorStart = useColors ? palette[level] : '';
+    const colorEnd = useColors ? palette.reset : '';
+    parts.push(`${colorStart}${icon}${message}${colorEnd}`);
+
+    return parts.join(' ');
+  }
+
+  // Editorial layout for 'minimal', 'badge', 'ascii', and 'nerd'
   if (time) {
-    const tsStart = useColors ? palette.timestamp : '';
-    const tsEnd = useColors ? palette.reset : '';
-    parts.push(`${tsStart}[${time}]${tsEnd}`);
+    parts.push(
+      useColors ? `${palette.dim}[${time}]${palette.reset}` : `[${time}]`
+    );
   }
 
   if (config.prefix) {
-    const prefixStart = useColors ? palette.prefix : '';
-    const prefixEnd = useColors ? palette.reset : '';
-    parts.push(`${prefixStart}[${config.prefix}]${prefixEnd}`);
+    parts.push(
+      useColors
+        ? `${palette.prefix}[${config.prefix}]${palette.reset}`
+        : `[${config.prefix}]`
+    );
   }
 
-  parts.push(`${colorStart}${icon}${message}${colorEnd}`);
+  if (config.icons) {
+    if (useColors) {
+      const badgeOrLevelColor =
+        style === 'badge' && !hasCustomIcon
+          ? BADGE_COLORS[level]
+          : palette[level];
+      parts.push(`${badgeOrLevelColor}${rawIcon}${palette.reset}`);
+    } else {
+      parts.push(rawIcon);
+    }
+  }
+
+  const body = useColors
+    ? styleEditorialBody(level, message, palette)
+    : message;
+
+  if (body) {
+    parts.push(body);
+  }
 
   return parts.join(' ');
 }
