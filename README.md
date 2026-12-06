@@ -1,35 +1,41 @@
 # LeafLogger
 
-A lightweight, customizable logger with colorful output and emoji icons for Node.js applications.
+A lightweight, zero-dependency, customizable logger with colorful output and botanical icons for Node.js applications (JavaScript & TypeScript).
 
 ![LeafLogger Preview](https://raw.githubusercontent.com/frogalo/leaf-log/refs/heads/main/preview.png)
 
+- [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
   - [Basic Usage](#basic-usage)
-  - [Object Logging](#object-logging)
-  - [Configuration](#configuration)
-  - [Runtime Configuration Updates](#runtime-configuration-updates)
-  - [Log Levels](#log-levels)
-  - [Debug Configuration](#debug-configuration)
+  - [TypeScript Support](#typescript-support)
+  - [Object & Error Logging](#object--error-logging)
+  - [Scoped / Child Loggers](#scoped--child-loggers)
+  - [Structured JSON Output](#structured-json-output)
+  - [Performance Timers](#performance-timers)
+  - [Sensitive Data Redaction](#sensitive-data-redaction)
+  - [Custom Transports & stderr Routing](#custom-transports--stderr-routing)
   - [Promise Handling](#promise-handling)
+  - [Customizing Icons, Colors & Timestamps](#customizing-icons-colors--timestamps)
+  - [Runtime Configuration Updates](#runtime-configuration-updates)
 - [Configuration Options](#configuration-options)
-- [Examples](#examples)
 - [Log Levels Reference](#log-levels-reference)
 - [License](#license)
 
 ## Features
 
-- Colorful log messages with RGB precision
-- Emoji icons for visual distinction
-- Timestamp support with date and time
-- Multiple log levels (error, warn, info, success, debug)
-- Configurable debug mode
-- Object logging support with clear borders
-- Automatic Promise resolution in logged data
-- Runtime configuration updates
-- **TypeScript Support** (built-in types)
-- Zero dependencies
+- Colorful terminal output with RGB precision and automatic `NO_COLOR` / `FORCE_COLOR` / TTY detection
+- Botanical emoji icons for visual distinction (`🥀 🍁 🍂 🍃 🌿 🌱 🌾`)
+- Full set of log levels: `fatal`, `error`, `warn`, `info`, `success`, `debug`, `trace`, and `silent`
+- Rich, circular-safe serialization for `Error` (with stack & `cause`), `BigInt`, `Map`, `Set`, `Date`, `RegExp`, `Buffer`, `Symbol`, and functions
+- Automatic concurrent Promise / thenable resolution with awaitable async logging
+- Scoped child loggers (`logger.child(...)`) with composed prefixes and inherited context
+- Structured JSON (NDJSON) output mode for production log pipelines
+- Built-in performance timers (`time` / `timeEnd` and concurrent `startTimer`)
+- Recursive sensitive field redaction (case-insensitive strings & `RegExp`)
+- Custom transports and optional `stderr` stream routing
+- First-class TypeScript support (written in TypeScript, ships compiled ESM JS + `.d.ts` definitions)
+- Zero runtime dependencies
 
 ## Installation
 
@@ -37,265 +43,241 @@ A lightweight, customizable logger with colorful output and emoji icons for Node
 npm install leaf-logger
 ```
 
+> Requires Node.js `>=18.0.0`. LeafLogger is an ES Module and works seamlessly in both JavaScript and TypeScript projects.
+
 ## Usage
 
 ### Basic Usage
-
-LeafLogger is an ES Module, so you should use `import` syntax.
 
 ```javascript
 import LeafLogger from 'leaf-logger';
 
 const logger = LeafLogger();
 
-logger.info('This is an info message');
-logger.warn('This is a warning');
+logger.fatal('Unrecoverable crash');
 logger.error('This is an error');
+logger.warn('This is a warning');
+logger.info('This is an info message');
 logger.success('This is a success message');
-logger.debug('This is a debug message'); // Only visible if `debug` option is true
+logger.debug('This is a debug message'); // Visible when level is 'debug'/'trace' or debug: true
+logger.trace('Fine-grained trace detail'); // Visible when level is 'trace'
+```
+
+You can also use the named `createLogger` alias or the ready-to-use default `logger` singleton:
+
+```javascript
+import { createLogger, logger } from 'leaf-logger';
+
+logger.info('Quick log with default settings');
+
+const custom = createLogger({ level: 'debug', prefix: 'App' });
+custom.debug('Ready');
 ```
 
 ### TypeScript Support
 
-LeafLogger includes built-in TypeScript definitions. No additional `@types` package is needed.
+LeafLogger is written in TypeScript and ships built-in `.d.ts` definitions—no `@types` package needed.
 
 ```typescript
-import LeafLogger from 'leaf-logger';
+import LeafLogger, { type Logger, type LoggerConfig } from 'leaf-logger';
 
-// Types are automatically inferred
-const logger = LeafLogger({
+const config: LoggerConfig = {
   level: 'debug',
-  timestamp: true
-});
+  timestamp: 'iso',
+};
 
+const logger: Logger = LeafLogger(config);
 logger.info('Hello TypeScript!');
 ```
 
-### Object Logging
+### Object & Error Logging
 
-LeafLogger supports logging objects as additional data. It will automatically format and border the JSON output.
+LeafLogger formats objects with vertical borders and safely handles `Error` instances (including `stack`, `cause`, and custom properties), circular references, `BigInt`, `Map`, `Set`, `Date`, `RegExp`, and `Buffer`.
 
 ```javascript
 const logger = LeafLogger({ level: 'debug' });
 
-// Log an object with your message
 logger.info('User login', {
-  userId: 12345,
+  userId: 12345n,
   username: 'john_doe',
-  timestamp: new Date().toISOString(),
+  roles: new Set(['admin', 'editor']),
 });
-// Output will include:
-// [YYYY-MM-DD, HH:MM:SS] 🍃 User login
-// │ {
-// │   "userId": 12345,
-// │   "username": "john_doe",
-// │   "timestamp": "YYYY-MM-DDTHH:MM:SS.sssZ"
-// │ }
 
-logger.error('Database connection failed', {
-  host: 'localhost',
-  port: 5432,
-  error: 'Connection timeout',
-});
+// Log an Error directly or as the second argument
+try {
+  throw new Error('Connection timeout', {
+    cause: new Error('ECONNREFUSED'),
+  });
+} catch (err) {
+  logger.error('Database connection failed', err);
+  // or simply: logger.error(err);
+}
 ```
 
-### Configuration
+### Scoped / Child Loggers
 
-You can customize the logger behavior by passing a configuration object during initialization:
+Create scoped loggers with nested prefixes and persistent contextual metadata. Child loggers automatically inherit parent configuration updates unless overridden locally.
+
+```javascript
+const root = LeafLogger({
+  prefix: 'API',
+  context: { service: 'billing' },
+});
+
+const auth = root.child('Auth');
+const oauth = auth.child({
+  prefix: 'OAuth',
+  context: { provider: 'github' },
+});
+
+oauth.info('Token issued', { userId: 42 });
+// [MM/DD/YYYY, HH:MM:SS] [API:Auth:OAuth] 🍃 Token issued
+// │ {
+// │   "service": "billing",
+// │   "provider": "github",
+// │   "userId": 42
+// │ }
+```
+
+### Structured JSON Output
+
+Switch to single-line NDJSON output for production log aggregators (Datadog, CloudWatch, Loki, ELK):
 
 ```javascript
 const logger = LeafLogger({
-  level: 'debug', // Minimum log level to display
-  timestamp: true, // Show timestamps
-  colors: true, // Enable colored output
-  icons: true, // Show emoji icons
-  debug: false, // Enable/disable debug messages independently
+  format: process.env.NODE_ENV === 'production' ? 'json' : 'pretty',
+  prefix: 'Billing',
+  context: { env: 'prod' },
+});
+
+logger.info('Charge succeeded', { amount: 2500 });
+// {"timestamp":"2026-05-10T14:30:45.123Z","level":"info","prefix":"Billing","message":"Charge succeeded","context":{"env":"prod"},"data":{"amount":2500}}
+```
+
+### Performance Timers
+
+Measure durations with labeled timers or isolated timer handles (safe for concurrent async tasks):
+
+```javascript
+// Labeled timer
+logger.time('db-query');
+await runQuery();
+const elapsedMs = logger.timeEnd('db-query'); // logs: 🍃 db-query (14.23ms)
+
+// Concurrent-safe timer handle
+const stop = logger.startTimer('fetch-users');
+const users = await fetchUsers();
+stop({ count: users.length }, 'success'); // logs: 🌿 fetch-users (42.10ms) + data
+```
+
+### Sensitive Data Redaction
+
+Automatically redact sensitive fields recursively across objects, `Map`s, and `Error` properties without mutating your original data:
+
+```javascript
+const logger = LeafLogger({
+  redact: ['password', 'authorization', /api[_-]?key/i],
+  redactReplacement: '[REDACTED]',
+});
+
+logger.info('Auth payload', {
+  username: 'alice',
+  password: 'super-secret',
+  nested: { apiKey: 'sk-live-123' },
+});
+// password and nested.apiKey are logged as "[REDACTED]"
+```
+
+### Custom Transports & stderr Routing
+
+By default, all levels write to `console.log` (for v2.0 compatibility). Enable `useStderr: true` to route `fatal`/`error` to `console.error` and `warn` to `console.warn`, or provide custom transports:
+
+```javascript
+import LeafLogger, { createConsoleTransport } from 'leaf-logger';
+
+const entries = [];
+
+const logger = LeafLogger({
+  transports: [
+    createConsoleTransport({ useStderr: true }),
+    async (entry) => {
+      entries.push(entry);
+      // Forward entry.level, entry.message, entry.data, entry.formatted to a file or remote sink
+    },
+  ],
+});
+
+await logger.error('Payment failed', { orderId: 'ord_123' });
+```
+
+### Promise Handling
+
+LeafLogger detects promises and thenables anywhere inside logged data or context, resolves them concurrently before formatting, and returns a `Promise<void>` you can `await`. Individual rejected promises are captured inline (`[Rejected]`) so sibling fields are never lost.
+
+```javascript
+const logger = LeafLogger();
+
+await logger.info('API response received', {
+  statusCode: 200,
+  user: Promise.resolve({ id: 123, name: 'John Doe' }),
+  metrics: Promise.reject(new Error('Metrics timeout')),
+});
+```
+
+### Customizing Icons, Colors & Timestamps
+
+```javascript
+const logger = LeafLogger({
+  timestamp: 'time', // true | false | 'locale' | 'iso' | 'time' | (date) => string
+  colors: 'auto', // 'auto' respects FORCE_COLOR, NO_COLOR, and stdout.isTTY
+  customIcons: { info: '🚀', success: '✅' },
+  customColors: { info: '\x1b[36m' },
 });
 ```
 
 ### Runtime Configuration Updates
 
-The logger's configuration can be updated after it has been initialized using the `updateConfig` method.
+Update configuration dynamically and inspect the current snapshot with `getConfig()`:
 
 ```javascript
-const logger = LeafLogger({ level: 'info', colors: true });
+const logger = LeafLogger({ level: 'info' });
 
-logger.info('This message is colorful.'); // Output with colors
-
-logger.updateConfig({ colors: false, timestamp: false }); // Update configuration
-
-logger.warn('This message is not colorful and has no timestamp.'); // Output without colors or timestamp
-```
-
-### Log Levels
-
-Available log levels (in order of priority, from lowest to highest numerical value): 0. `error` - Critical issues
-
-1. `warn` - Warning messages
-2. `info` / `success` - Informational messages
-3. `debug` - Debugging information
-
-When you set a `level` in the configuration, all messages at that level and higher priority will be displayed:
-
-```javascript
-const infoLogger = LeafLogger({ level: 'info' }); // Shows info, success, warn, error
-infoLogger.info('Visible info');
-infoLogger.warn('Visible warning');
-infoLogger.debug('Hidden debug'); // level: info (2), debug: 3. debug will not be shown
-// unless `debug: true` in config.
-
-const debugLogger = LeafLogger({ level: 'debug', debug: true }); // Shows all messages
-debugLogger.debug('Visible debug');
-```
-
-### Debug Configuration
-
-The `debug` option allows you to control debug messages independently of the main `level` setting.
-
-- If `debug: true`, debug messages will always be shown.
-- If `debug: false`, debug messages will never be shown, even if `level` is set to `'debug'`.
-
-```javascript
-// Enable debug messages even if the general level is higher
-const debugOnLogger = LeafLogger({
-  level: 'info', // Info and above are visible
-  debug: true, // Debug messages will *also* show
-});
-debugOnLogger.info('Info message (visible)');
-debugOnLogger.debug('Debug message (visible due to debug: true)', { var: 1 });
-
-// Disable debug messages completely, even if log level is debug
-const debugOffLogger = LeafLogger({
-  level: 'debug', // Debug level is set
-  debug: false, // But debug messages are explicitly disabled
-});
-debugOffLogger.info('Info message (visible)');
-debugOffLogger.debug('Debug message (hidden due to debug: false)');
-```
-
-### Promise Handling
-
-LeafLogger automatically detects if your logged data contains `Promise` values (either directly, in an array, or nested within an object). It will then asynchronously resolve these promises before serializing and logging the data, ensuring your logs always show the final resolved state.
-
-```javascript
-const logger = LeafLogger({ level: 'debug' });
-
-// Logging a Promise directly
-const userDataPromise = Promise.resolve({ id: 123, name: 'John Doe' });
-logger.info('User data fetched', userDataPromise);
-// Output will show the resolved user data
-
-// Logging an object containing Promises
-const apiResponsePromise = Promise.resolve({
-  status: 'success',
-  detail: 'Operation completed',
-});
-logger.info('API response received', {
-  statusCode: 200,
-  timestamp: new Date().toISOString(),
-  result: apiResponsePromise,
-  nested: {
-    info: 'some more data',
-    anotherPromise: Promise.resolve('resolved nested promise'),
-  },
-});
-// Output will show the resolved status and data after promises are settled.
+logger.updateConfig({ level: 'debug', colors: false });
+console.log(logger.getConfig().level); // 'debug'
 ```
 
 ## Configuration Options
 
-| Option      | Type      | Default  | Description                                                                                                                      |
-| ----------- | --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `level`     | `string`  | `'info'` | Minimum log level to display (`error`, `warn`, `info`, `success`, `debug`)                                                       |
-| `timestamp` | `boolean` | `true`   | Show/hide timestamps with date and time                                                                                          |
-| `colors`    | `boolean` | `true`   | Enable/disable colored output                                                                                                    |
-| `icons`     | `boolean` | `true`   | Show/hide emoji icons                                                                                                            |
-| `debug`     | `boolean` | `false`  | Enable/disable debug messages. If `true`, debug messages are always shown. If `false`, they are never shown, overriding `level`. |
-
-## Examples
-
-#### Minimal Output
-
-```javascript
-const minimalLogger = LeafLogger({
-  timestamp: false,
-  colors: false,
-  icons: false,
-});
-
-minimalLogger.info('Simple message');
-// Output: Simple message
-```
-
-#### Timestamp Only
-
-```javascript
-const timeLogger = LeafLogger({
-  colors: false,
-  icons: false,
-});
-
-timeLogger.info('Timestamped message');
-// Output: [YYYY-MM-DD, HH:MM:SS] Timestamped message
-```
-
-#### Colorful with Icons
-
-```javascript
-const visualLogger = LeafLogger();
-
-visualLogger.error('Critical error!');
-// Example Output: [2025-08-28, 16:30:25] 🍁 Critical error!
-```
-
-#### Object Logging
-
-```javascript
-const logger = LeafLogger({ level: 'debug' });
-
-logger.info('User action', {
-  userId: 12345,
-  action: 'file_upload',
-  fileName: 'document.pdf',
-  fileSize: '2.3MB',
-});
-// Example Output:
-// [2025-08-28, 16:30:25] 🍃 User action
-// │ {
-// │   "userId": 12345,
-// │   "action": "file_upload",
-// │   "fileName": "document.pdf",
-// │   "fileSize": "2.3MB"
-// │ }
-```
-
-#### Debug Control
-
-```javascript
-const logger = LeafLogger({
-  level: 'info',
-  debug: true,
-});
-
-logger.info('Info message');
-logger.debug('Debug message', { variable: 'value' });
-// Example Output:
-// [2025-08-28, 16:30:25] 🍃 Info message
-// [2025-08-28, 16:30:25] 🌱 Debug message
-// │ {
-// │   "variable": "value"
-// │ }
-```
+| Option              | Type                                                                                    | Default        | Description                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `level`             | `'silent' \| 'fatal' \| 'error' \| 'warn' \| 'info' \| 'success' \| 'debug' \| 'trace'` | `'info'`       | Minimum log level to display (`'silent'` disables all output)                                                  |
+| `timestamp`         | `boolean \| 'locale' \| 'iso' \| 'time' \| ((date: Date) => string)`                    | `true`         | Timestamp display or custom formatter                                                                          |
+| `colors`            | `boolean \| 'auto'`                                                                     | `'auto'`       | Enable/disable ANSI colors, or `'auto'` for `FORCE_COLOR` / `NO_COLOR` / TTY detection                         |
+| `icons`             | `boolean`                                                                               | `true`         | Show/hide emoji icons                                                                                          |
+| `debug`             | `boolean \| undefined`                                                                  | `undefined`    | Optional explicit override for `debug` logs (`true` always shows, `false` always hides, unset follows `level`) |
+| `format`            | `'pretty' \| 'json'`                                                                    | `'pretty'`     | Human-readable colored terminal logs or single-line NDJSON                                                     |
+| `prefix`            | `string`                                                                                | `undefined`    | Scope/namespace prefix shown in brackets (`[Prefix]`)                                                          |
+| `context`           | `Record<string, unknown>`                                                               | `undefined`    | Persistent key-value metadata included with every log entry                                                    |
+| `redact`            | `Array<string \| RegExp>`                                                               | `[]`           | Keys (case-insensitive) or regex patterns to redact recursively                                                |
+| `redactReplacement` | `string`                                                                                | `'[REDACTED]'` | Replacement string for redacted fields                                                                         |
+| `maxDepth`          | `number`                                                                                | `10`           | Maximum object nesting depth during serialization                                                              |
+| `customIcons`       | `Partial<Record<LogLevel, string>>`                                                     | `{}`           | Override icons for specific log levels                                                                         |
+| `customColors`      | `Partial<ColorPalette>`                                                                 | `{}`           | Override ANSI color codes for specific levels or tokens                                                        |
+| `useStderr`         | `boolean`                                                                               | `false`        | Route `fatal`/`error` to `console.error` and `warn` to `console.warn`                                          |
+| `transports`        | `Transport[]`                                                                           | `undefined`    | Custom output transport functions (replaces default console transport when provided)                           |
 
 ## Log Levels Reference
 
-| Level     | Color      | Icon | Use Case                                         |
-| --------- | ---------- | ---- | ------------------------------------------------ |
-| `error`   | Red        | 🍁   | Critical errors and failures                     |
-| `warn`    | Amber      | 🍂   | Warnings and non-critical issues                 |
-| `info`    | Sky Blue   | 🍃   | General informational messages                   |
-| `success` | Mint Green | 🌿   | Successful operations and positive confirmations |
-| `debug`   | Lavender   | 🌱   | Detailed debugging information                   |
+| Priority | Level     | Color        | Icon | Use Case                                         |
+| -------- | --------- | ------------ | ---- | ------------------------------------------------ |
+| `-1`     | `silent`  | —            | —    | Config-only level that suppresses all log output |
+| `0`      | `fatal`   | Bold Crimson | 🥀   | Unrecoverable crashes and critical failures      |
+| `1`      | `error`   | Red          | 🍁   | Errors and operational failures                  |
+| `2`      | `warn`    | Amber        | 🍂   | Warnings and non-critical issues                 |
+| `3`      | `info`    | Sky Blue     | 🍃   | General informational messages                   |
+| `3`      | `success` | Mint Green   | 🌿   | Successful operations and positive confirmations |
+| `4`      | `debug`   | Lavender     | 🌱   | Detailed debugging information                   |
+| `5`      | `trace`   | Soft Slate   | 🌾   | High-verbosity diagnostic tracing                |
 
 ## License
 
